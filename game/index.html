@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blockchain Tic-Tac-Toe</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js" type="text/javascript"></script>
+    <script src="https://cdn.socket.io/4.6.0/socket.io.min.js"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        input, button, select {
+            width: 100%;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        button:disabled {
+            background-color: #95a5a6;
+            cursor: not-allowed;
+        }
+        
+        #wallet-info {
+            background-color: #eee;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        
+        #event-log {
+            height: 200px;
+            overflow-y: auto;
+            background-color: #f0f0f0;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        
+        .success {
+            color: green;
+        }
+        
+        .error {
+            color: red;
+        }
+        
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-gap: 10px;
+            max-width: 300px;
+            margin: 20px auto;
+        }
+        
+        .cell {
+            aspect-ratio: 1;
+            background-color: #fff;
+            border: 2px solid #2c3e50;
+            font-size: 3rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        
+        .cell:hover {
+            background-color: #f1f1f1;
+        }
+        
+        .cell.disabled {
+            cursor: not-allowed;
+        }
+        
+        .game-info {
+            text-align: center;
+            margin: 20px 0;
+            font-weight: bold;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        .dashboard {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        
+        .dashboard-card {
+            flex: 1;
+            margin: 0 10px;
+            padding: 15px;
+            background-color: #ecf0f1;
+            border-radius: 5px;
+            text-align: center;
+        }
+        
+        .dashboard-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        
+        .tabs {
+            display: flex;
+            margin-bottom: 20px;
+        }
+        
+        .tab {
+            padding: 10px 20px;
+            background-color: #ecf0f1;
+            border-radius: 5px 5px 0 0;
+            margin-right: 5px;
+            cursor: pointer;
+        }
+        
+        .tab.active {
+            background-color: #3498db;
+            color: white;
+        }
+        
+        .tab-content {
+            padding: 20px;
+            background-color: #f9f9f9;
+            border-radius: 0 5px 5px 5px;
+        }
+        
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        
+        .loading-content {
+            background-color: white;
+            padding: 20px;
+            border-radius: 5px;
+            text-align: center;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 2s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Blockchain Tic-Tac-Toe</h1>
+        
+        <div id="wallet-info">
+            <p>Wallet Status: <span id="wallet-status">Not connected</span></p>
+            <p>Address: <span id="wallet-address">-</span></p>
+            <p>GT Balance: <span id="gt-balance">-</span></p>
+            <button id="connect-wallet">Connect Wallet</button>
+        </div>
+        
+        <div class="tabs">
+            <div class="tab active" data-tab="buy-tokens">Buy Tokens</div>
+            <div class="tab" data-tab="play-game">Play Game</div>
+            <div class="tab" data-tab="game-history">Game History</div>
+        </div>
+        
+        <div class="tab-content" id="buy-tokens-content">
+            <div class="section">
+                <h2>Buy GT with USDT</h2>
+                <div class="form-group">
+                    <label for="purchase-amount">USDT Amount:</label>
+                    <input type="number" id="purchase-amount" placeholder="Enter USDT amount" step="0.000001" min="0">
+                </div>
+                <button id="purchase-btn">Purchase</button>
+            </div>
+        </div>
+        
+        <div class="tab-content hidden" id="play-game-content">
+            <div class="section">
+                <h2>Join Matchmaking</h2>
+                <div class="form-group">
+                    <label for="stake-amount">Stake Amount (GT):</label>
+                    <input type="number" id="stake-amount" placeholder="Enter stake amount" step="0.01" min="0.01" value="0.01">
+                </div>
+                <button id="join-matchmaking-btn">Find Opponent</button>
+                <button id="cancel-matchmaking-btn" class="hidden">Cancel Matchmaking</button>
+            </div>
+            
+            <div id="game-section" class="section hidden">
+                <h2>Tic-Tac-Toe Game</h2>
+                <div class="dashboard">
+                    <div class="dashboard-card">
+                        <h3>You (X)</h3>
+                        <div id="player-address" class="dashboard-value">-</div>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3>Stake</h3>
+                        <div id="stake-value" class="dashboard-value">-</div>
+                    </div>
+                    <div class="dashboard-card">
+                        <h3>Opponent (O)</h3>
+                        <div id="opponent-address" class="dashboard-value">-</div>
+                    </div>
+                </div>
+                
+                <div class="game-info" id="game-status">Waiting for both players to stake...</div>
+                
+                <div class="game-board" id="game-board">
+                    <div class="cell" data-index="0"></div>
+                    <div class="cell" data-index="1"></div>
+                    <div class="cell" data-index="2"></div>
+                    <div class="cell" data-index="3"></div>
+                    <div class="cell" data-index="4"></div>
+                    <div class="cell" data-index="5"></div>
+                    <div class="cell" data-index="6"></div>
+                    <div class="cell" data-index="7"></div>
+                    <div class="cell" data-index="8"></div>
+                </div>
+                
+                <div id="stake-controls" class="form-group">
+                    <button id="stake-btn">Stake Tokens</button>
+                </div>
+                
+                <div id="result-controls" class="form-group hidden">
+                    <button id="submit-result-btn">Submit Result</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="tab-content hidden" id="game-history-content">
+            <div class="section">
+                <h2>Game History</h2>
+                <div id="history-list">
+                    <p>No games played yet.</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>Event Log</h2>
+            <div id="event-log"></div>
+        </div>
+    </div>
+    
+    <div id="loading" class="loading hidden">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <p id="loading-message">Loading...</p>
+        </div>
+    </div>
+    
+    <script>
+        // Constants
+        const API_URL = 'http://localhost:3000';
+        const SOCKET_URL = API_URL;
+        
+        // Contract addresses and ABIs
+        let CONTRACT_ADDRESSES = {
+            USDT: null,
+            GAME_TOKEN: null,
+            TOKEN_STORE: null,
+            PLAY_GAME: null
+        };
+        
+        // ABIs
+        const gameTokenABI = [
+            "function balanceOf(address owner) view returns (uint256)",
+            "function approve(address spender, uint256 amount) returns (bool)"
+        ];
+        
+        const usdtABI = [
+            "function balanceOf(address owner) view returns (uint256)",
+            "function approve(address spender, uint256 amount) returns (bool)",
+            "function decimals() view returns (uint8)"
+        ];
+        
+        const playGameABI = [
+            "function stake(bytes32 matchId) external",
+            "function matches(bytes32) view returns (address, address, uint256, uint8, uint256, bool, bool)"
+        ];
+        
+        // Global variables
+        let provider;
+        let signer;
+        let userAddress;
+        let gameTokenContract;
+        let usdtContract;
+        let playGameContract;
+        let socket;
+        let currentMatch = null;
+        let gameHistory = [];
+        let isPlayerTurn = false;
+        let gameBoard = ['', '', '', '', '', '', '', '', ''];
+        let userSymbol = 'X';
+        let opponentSymbol = 'O';
+        
+        // DOM elements
+        const walletStatus = document.getElementById('wallet-status');
+        const walletAddress = document.getElementById('wallet-address');
+        const gtBalance = document.getElementById('gt-balance');
+        const connectWalletBtn = document.getElementById('connect-wallet');
+        const purchaseAmountInput = document.getElementById('purchase-amount');
+        const purchaseBtn = document.getElementById('purchase-btn');
+        const stakeAmountInput = document.getElementById('stake-amount');
+        const joinMatchmakingBtn = document.getElementById('join-matchmaking-btn');
+        const cancelMatchmakingBtn = document.getElementById('cancel-matchmaking-btn');
+        const gameSection = document.getElementById('game-section');
+        const playerAddress = document.getElementById('player-address');
+        const opponentAddress = document.getElementById('opponent-address');
+        const stakeValue = document.getElementById('stake-value');
+        const gameStatus = document.getElementById('game-status');
+        const gameBoard_el = document.getElementById('game-board');
+        const stakeControls = document.getElementById('stake-controls');
+        const stakeBtn = document.getElementById('stake-btn');
+        const resultControls = document.getElementById('result-controls');
+        const submitResultBtn = document.getElementById('submit-result-btn');
+        const eventLog = document.getElementById('event-log');
+        const historyList = document.getElementById('history-list');
+        const loading = document.getElementById('loading');
+        const loadingMessage = document.getElementById('loading-message');
+        const tabs = document.querySelectorAll('.tab');
+        const tabContents = document.querySelectorAll('.tab-content');
+        
+        // Helper function to show loading overlay
+        function showLoading(message) {
+            loadingMessage.textContent = message || 'Loading...';
+            loading.classList.remove('hidden');
+        }
+        
+        // Helper function to hide loading overlay
+        function hideLoading() {
+            loading.classList.add('hidden');
+        }
+        
+        // Helper function to log events
+        function logEvent(message, isError = false) {
+            const timestamp = new Date().toLocaleTimeString();
+            const msgClass = isError ? 'error' : 'success';
+            eventLog.innerHTML += `<div class="${msgClass}">[${timestamp}] ${message}</div>`;
+            eventLog.scrollTop = eventLog.scrollHeight;
+        }
+        
+        // Helper function to format addresses
+        function formatAddress(address) {
+            return address ? `${address.substring(0, 6)}...${address.substring(38)}` : '-';
+        }
+        
+        // Initialize provider and contracts
+        async function initializeProvider() {
+            if (window.ethereum) {
+                try {
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    return true;
+                } catch (error) {
+                    logEvent(`Error initializing provider: ${error.message}`, true);
+                    return false;
+                }
+            } else {
+                logEvent('Please install MetaMask to use this application', true);
+                return false;
+            }
+        }
+        
+        // Connect to wallet
+        async function connectWallet() {
+            if (!await initializeProvider()) return;
+            
+            showLoading('Connecting wallet...');
+            
+            try {
+                // Request account access
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                userAddress = accounts[0];
+                
+                // Get signer
+                signer = provider.getSigner();
+                
+                // Update UI
+                walletStatus.textContent = 'Connected';
+                walletAddress.textContent = formatAddress(userAddress);
+                playerAddress.textContent = formatAddress(userAddress);
+                
+                // Fetch contract addresses from deployed-contracts.json
+                try {
+                    const response = await fetch('./deployed-contracts.json');
+                    CONTRACT_ADDRESSES = await response.json();
+                    
+                    // Initialize contracts
+                    initializeContracts();
+                    
+                    // Update GT balance
+                    await updateGTBalance();
+                    
+                    // Initialize socket connection
+                    initializeSocket();
+                    
+                    logEvent('Wallet connected successfully');
+                } catch (error) {
+                    logEvent('Could not load contract addresses. Make sure to deploy contracts first.', true);
+                }
+                
+                // Listen for account changes
+                window.ethereum.on('accountsChanged', handleAccountsChanged);
+                
+                // Listen for network changes
+                window.ethereum.on('chainChanged', () => {
+                    window.location.reload();
+                });
+                
+                hideLoading();
+            } catch (error) {
+                hideLoading();
+                logEvent(`Failed to connect wallet: ${error.message}`, true);
+            }
+        }
+        
+        // Handle account changes
+        function handleAccountsChanged(accounts) {
+            if (accounts.length === 0) {
+                // User disconnected their wallet
+                walletStatus.textContent = 'Not connected';
+                walletAddress.textContent = '-';
+                gtBalance.textContent = '-';
+                userAddress = null;
+                logEvent('Wallet disconnected');
+            } else if (accounts[0] !== userAddress) {
+                // User switched accounts
+                userAddress = accounts[0];
+                walletAddress.textContent = formatAddress(userAddress);
+                playerAddress.textContent = formatAddress(userAddress);
+                updateGTBalance();
+                logEvent('Account changed');
+            }
+        }
+        
+        // Initialize contracts
+        function initializeContracts() {
+            try {
+                // Initialize contracts
+                if (CONTRACT_ADDRESSES.GAME_TOKEN) {
+                    gameTokenContract = new ethers.Contract(CONTRACT_ADDRESSES.GAME_TOKEN, gameTokenABI, signer);
+                    logEvent("GameToken contract initialized");
+                }
+                
+                if (CONTRACT_ADDRESSES.USDT) {
+                    usdtContract = new ethers.Contract(CONTRACT_ADDRESSES.USDT, usdtABI, signer);
+                    logEvent("USDT contract initialized");
+                }
+                
+                if (CONTRACT_ADDRESSES.PLAY_GAME) {
+                    playGameContract = new ethers.Contract(CONTRACT_ADDRESSES.PLAY_GAME, playGameABI, signer);
+                    logEvent("PlayGame contract initialized");
+                }
+            } catch (error) {
+                logEvent(`Error in contract initialization: ${error.message}`, true);
+            }
+        }
+        
+        // Initialize Socket.IO connection
+        function initializeSocket() {
+            socket = io(SOCKET_URL);
+            
+            socket.on('connect', () => {
+                logEvent('Connected to game server');
+            });
+            
+            socket.on('error', (data) => {
+                logEvent(`Server error: ${data.message}`, true);
+                hideLoading();
+            });
+            
+            socket.on('waiting_for_opponent', (data) => {
+                logEvent(`Waiting for an opponent with ${data.stake} GT stake...`);
+                joinMatchmakingBtn.classList.add('hidden');
+                cancelMatchmakingBtn.classList.remove('hidden');
+                hideLoading();
+            });
+            
+            socket.on('matchmaking_canceled', (data) => {
+                logEvent(`Matchmaking canceled: ${data.message}`);
+                joinMatchmakingBtn.classList.remove('hidden');
+                cancelMatchmakingBtn.classList.add('hidden');
+                hideLoading();
+            });
+            
+            socket.on('match_created', (data) => {
+                logEvent(`Match found! Match ID: ${data.matchId}`);
+                logEvent(`Opponent: ${formatAddress(data.player1 === userAddress ? data.player2 : data.player1)}`);
+                logEvent(`Stake: ${data.stake} GT`);
+                
+                // Store match details
+                currentMatch = {
+                    matchId: data.matchId,
+                    player1: data.player1,
+                    player2: data.player2,
+                    stake: data.stake,
+                    status: 'CREATED',
+                    player1Staked: false,
+                    player2Staked: false
+                };
+                
+                // Update UI
+                stakeValue.textContent = `${data.stake} GT`;
+                
+                // Determine who is the opponent
+                if (data.player1 === userAddress) {
+                    opponentAddress.textContent = formatAddress(data.player2);
+                    currentMatch.opponentAddress = data.player2;
+                } else {
+                    opponentAddress.textContent = formatAddress(data.player1);
+                    currentMatch.opponentAddress = data.player1;
+                }
+                
+                // Show game section
+                gameSection.classList.remove('hidden');
+                joinMatchmakingBtn.classList.add('hidden');
+                cancelMatchmakingBtn.classList.add('hidden');
+                
+                hideLoading();
+            });
+            
+            socket.on('player_staked', (data) => {
+                logEvent(`Player ${formatAddress(data.player)} has staked`);
+                
+                if (data.player === userAddress) {
+                    currentMatch.userStaked = true;
+                    stakeControls.classList.add('hidden');
+                } else {
+                    currentMatch.opponentStaked = true;
+                }
+                
+                updateGameStatus();
+            });
+            
+            socket.on('game_ready', (data) => {
+                logEvent('Both players have staked! Game is starting...');
+                currentMatch.status = 'READY';
+                
+                // Update UI
+                gameStatus.textContent = 'Game is ready! You are X, opponent is O. Your turn!';
+                isPlayerTurn = true;
+                
+                enableGameBoard();
+                
+                hideLoading();
+            });
+            
+            socket.on('opponent_action', (data) => {
+                logEvent(`Opponent made a move`);
+                
+                // Update game board
+                const move = data.action;
+                gameBoard[move.position] = opponentSymbol;
+                document.querySelector(`.cell[data-index="${move.position}"]`).textContent = opponentSymbol;
+                
+                // Check if the game is over
+                const result = checkGameResult();
+                if (result.gameOver) {
+                    handleGameOver(result);
+                } else {
+                    // Your turn
+                    isPlayerTurn = true;
+                    gameStatus.textContent = 'Your turn!';
+                }
+            });
+            
+            socket.on('game_result', (data) => {
+                logEvent(`Game over! Winner: ${formatAddress(data.winner)}`);
+                logEvent(`Payout: ${data.payout} GT`);
+                logEvent(`Transaction: ${data.transaction}`);
+                
+                // Update match status
+                currentMatch.status = 'SETTLED';
+                currentMatch.winner = data.winner;
+                currentMatch.payout = data.payout;
+                currentMatch.transaction = data.transaction;
+                
+                // Add to game history
+                gameHistory.unshift({
+                    matchId: data.matchId,
+                    opponent: currentMatch.opponentAddress,
+                    stake: currentMatch.stake,
+                    winner: data.winner,
+                    payout: data.payout,
+                    timestamp: Date.now()
+                });
+                
+                updateGameHistory();
+                
+                // Update UI
+                gameStatus.textContent = data.winner === userAddress ? 
+                    `You won! Received ${data.payout} GT` : 
+                    `You lost. Opponent received ${data.payout} GT`;
+                
+                // Hide result controls
+                resultControls.classList.add('hidden');
+                
+                // Update GT balance
+                updateGTBalance();
+                
+                hideLoading();
+            });
+            
+            socket.on('opponent_disconnected', (data) => {
+                logEvent(`Opponent ${formatAddress(data.player)} disconnected`);
+                
+                if (currentMatch && currentMatch.status === 'CREATED') {
+                    // If match was just created and not staked yet, reset UI
+                    resetGameUI();
+                    logEvent('Match was canceled due to opponent disconnect');
+                } else {
+                    // If match was already staked, wait for timeout or manual resolution
+                    gameStatus.textContent = 'Opponent disconnected. You can wait for timeout or submit result.';
+                }
+            });
+            
+            socket.on('disconnect', () => {
+                logEvent('Disconnected from game server', true);
+            });
+        }
+        
+        // Update GT balance
+        async function updateGTBalance() {
+            if (!gameTokenContract || !userAddress) return;
+            
+            try {
+                const balance = await gameTokenContract.balanceOf(userAddress);
+                gtBalance.textContent = ethers.utils.formatEther(balance);
+            } catch (error) {
+                logEvent(`Balance check failed: ${error.message}`, true);
+                gtBalance.textContent = "Balance unavailable";
+            }
+        }
+        
+        // Purchase GT with USDT
+        async function purchaseGT() {
+            if (!usdtContract) {
+                logEvent('Contracts not initialized', true);
+                return;
+            }
+            
+            const amount = purchaseAmountInput.value;
+            if (!amount || isNaN(amount) || parseFloat(amount) <= 0) {
+                logEvent('Please enter a valid amount', true);
+                return;
+            }
+            
+            showLoading('Purchasing tokens...');
+            
+            try {
+                // Convert amount to USDT units (6 decimals)
+                const usdtAmount = ethers.utils.parseUnits(amount, 6);
+                
+                // Approve USDT transfer
+                logEvent('Approving USDT transfer...');
+                const approveTx = await usdtContract.approve(CONTRACT_ADDRESSES.TOKEN_STORE, usdtAmount);
+                await approveTx.wait();
+                logEvent('USDT transfer approved');
+                
+                // Send purchase request to API
+                logEvent('Sending purchase request...');
+                const response = await fetch(`${API_URL}/purchase?amount=${amount}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    logEvent(`Purchase successful! Transaction: ${data.transaction}`);
+                    logEvent(`Bought ${data.event.gtOut} GT with ${data.event.usdtAmount} USDT`);
+                    
+                    // Update GT balance
+                    await updateGTBalance();
+                } else {
+                    logEvent(`Purchase failed: ${data.error}`, true);
+                }
+                
+                hideLoading();
+            } catch (error) {
+                hideLoading();
+                logEvent(`Error purchasing GT: ${error.message}`, true);
+            }
+        }
+        
+        // Join matchmaking
+        async function joinMatchmaking() {
+            if (!socket || !userAddress) {
+                logEvent('Not connected to game server', true);
+                return;
+            }
+            
+            const stake = stakeAmountInput.value;
+            if (!stake || isNaN(stake) || parseFloat(stake) <= 0) {
+                logEvent('Please enter a valid stake amount', true);
+                return;
+            }
+            
+            showLoading('Finding opponent...');
+            
+            // Reset game UI
+            resetGameUI();
+            
+            // Join matchmaking queue
+            socket.emit('join_matchmaking', {
+                playerAddress: userAddress,
+                stake
+            });
+        }
+        
+        // Cancel matchmaking
+        function cancelMatchmaking() {
+            if (!socket) {
+                logEvent('Not connected to game server', true);
+                return;
+            }
+            
+            showLoading('Canceling matchmaking...');
+            
+            socket.emit('cancel_matchmaking');
+        }
+        
+        // Stake for a match
+        async function stakeForMatch() {
+            if (!playGameContract || !gameTokenContract || !currentMatch) {
+                logEvent('Contracts not initialized or no active match', true);
+                return;
+            }
+            
+            showLoading('Staking tokens...');
+            
+            try {
+                // Convert stake to GT units (18 decimals)
+                const stakeAmount = ethers.utils.parseEther(currentMatch.stake);
+                
+                // Approve GT transfer
+                logEvent('Approving GT transfer...');
+                const approveTx = await gameTokenContract.approve(CONTRACT_ADDRESSES.PLAY_GAME, stakeAmount);
+                await approveTx.wait();
+                logEvent('GT transfer approved');
+                
+                // Stake for the match
+                logEvent('Staking for match...');
+                const stakeTx = await playGameContract.stake(currentMatch.matchId);
+                const receipt = await stakeTx.wait();
+                
+                logEvent(`Staked successfully for match ${currentMatch.matchId}`);
+                
+                // Notify the server
+                socket.emit('stake_match', {
+                    matchId: currentMatch.matchId,
+                    tx_hash: stakeTx.hash
+                });
+                
+                // Update UI
+                stakeControls.classList.add('hidden');
+                
+                // Update GT balance
+                await updateGTBalance();
+                
+                hideLoading();
+            } catch (error) {
+                hideLoading();
+                logEvent(`Error staking for match: ${error.message}`, true);
+            }
+        }
+        
+        // Submit match result
+        async function submitMatchResult() {
+            if (!socket || !currentMatch) {
+                logEvent('No active match', true);
+                return;
+            }
+            
+            showLoading('Submitting result...');
+            
+            try {
+                // Get the winner
+                const result = checkGameResult();
+                const winner = result.winner === 'X' ? userAddress : currentMatch.opponentAddress;
+                
+                // Submit result to server
+                socket.emit('submit_result', {
+                    matchId: currentMatch.matchId,
+                    winner: winner
+                });
+                
+                // Hide result controls
+                resultControls.classList.add('hidden');
+            } catch (error) {
+                hideLoading();
+                logEvent(`Error submitting result: ${error.message}`, true);
+            }
+        }
+        
+        // Make a move on the game board
+        function makeMove(index) {
+            if (!isPlayerTurn || gameBoard[index] !== '' || !currentMatch || currentMatch.status !== 'READY') {
+                return;
+            }
+            
+            // Update game board
+            gameBoard[index] = userSymbol;
+            document.querySelector(`.cell[data-index="${index}"]`).textContent = userSymbol;
+            
+            // Send move to opponent
+            socket.emit('game_action', {
+                matchId: currentMatch.matchId,
+                action: {
+                    position: index,
+                    symbol: userSymbol
+                }
+            });
+            
+            // Update UI
+            isPlayerTurn = false;
+            gameStatus.textContent = "Opponent's turn";
+            
+            // Check if the game is over
+            const result = checkGameResult();
+            if (result.gameOver) {
+                handleGameOver(result);
+            }
+        }
+        
+        // Check if the game is over and determine the winner
+        function checkGameResult() {
+            // Define winning combinations
+            const winCombinations = [
+                [0, 1, 2], [3, 4, 5], [6, 7, 8], // rows
+                [0, 3, 6], [1, 4, 7], [2, 5, 8], // columns
+                [0, 4, 8], [2, 4, 6]             // diagonals
+            ];
+            
+            // Check for a winner
+            for (const combo of winCombinations) {
+                const [a, b, c] = combo;
+                if (gameBoard[a] && gameBoard[a] === gameBoard[b] && gameBoard[a] === gameBoard[c]) {
+                    return {
+                        gameOver: true,
+                        winner: gameBoard[a],
+                        isDraw: false
+                    };
+                }
+            }
+            
+            // Check for a draw
+            const isDraw = !gameBoard.includes('');
+            
+            return {
+                gameOver: isDraw,
+                winner: null,
+                isDraw
+            };
+        }
+        
+        // Handle game over
+        function handleGameOver(result) {
+            if (result.isDraw) {
+                gameStatus.textContent = "It's a draw!";
+                // In case of a draw, player1 is the default winner in this simple implementation
+                currentMatch.winner = currentMatch.player1;
+            } else {
+                if (result.winner === userSymbol) {
+                    gameStatus.textContent = "You won! Submit the result to claim your prize.";
+                    currentMatch.winner = userAddress;
+                } else {
+                    gameStatus.textContent = "You lost! Waiting for result submission.";
+                    currentMatch.winner = currentMatch.opponentAddress;
+                }
+            }
+            
+            // Disable the game board
+            disableGameBoard();
+            
+            // Show result controls if you're the winner or player1 (in case of a draw)
+            if (result.winner === userSymbol || (result.isDraw && userAddress === currentMatch.player1)) {
+                resultControls.classList.remove('hidden');
+            }
+        }
+        
+        // Enable game board interaction
+        function enableGameBoard() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.addEventListener('click', () => {
+                    const index = cell.getAttribute('data-index');
+                    makeMove(index);
+                });
+                cell.classList.remove('disabled');
+            });
+        }
+        
+        // Disable game board interaction
+        function disableGameBoard() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.classList.add('disabled');
+            });
+        }
+        
+        // Reset game UI
+        function resetGameUI() {
+            // Reset game state
+            currentMatch = null;
+            isPlayerTurn = false;
+            gameBoard = ['', '', '', '', '', '', '', '', ''];
+            
+            // Reset game board UI
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.textContent = '';
+                cell.classList.remove('disabled');
+            });
+            
+            // Reset UI elements
+            gameSection.classList.add('hidden');
+            joinMatchmakingBtn.classList.remove('hidden');
+            cancelMatchmakingBtn.classList.add('hidden');
+            stakeControls.classList.remove('hidden');
+            resultControls.classList.add('hidden');
+            playerAddress.textContent = formatAddress(userAddress);
+            opponentAddress.textContent = '-';
+            stakeValue.textContent = '-';
+            gameStatus.textContent = 'Waiting for both players to stake...';
+        }
+        
+        // Update game status based on current match state
+        function updateGameStatus() {
+            if (!currentMatch) return;
+            
+            if (currentMatch.status === 'CREATED') {
+                if (currentMatch.userStaked && currentMatch.opponentStaked) {
+                    gameStatus.textContent = 'Both players have staked! Starting game...';
+                } else if (currentMatch.userStaked) {
+                    gameStatus.textContent = 'Waiting for opponent to stake...';
+                } else if (currentMatch.opponentStaked) {
+                    gameStatus.textContent = 'Opponent has staked. Your turn to stake!';
+                } else {
+                    gameStatus.textContent = 'Waiting for both players to stake...';
+                }
+            }
+        }
+        
+        // Update game history display
+        function updateGameHistory() {
+            if (gameHistory.length === 0) {
+                historyList.innerHTML = '<p>No games played yet.</p>';
+                return;
+            }
+            
+            let html = '';
+            gameHistory.forEach((game, index) => {
+                const date = new Date(game.timestamp).toLocaleString();
+                const result = game.winner === userAddress ? 'Won' : 'Lost';
+                const resultClass = game.winner === userAddress ? 'success' : 'error';
+                
+                html += `
+                    <div class="section">
+                        <h3>Game #${index + 1} - ${date}</h3>
+                        <p>Opponent: ${formatAddress(game.opponent)}</p>
+                        <p>Stake: ${game.stake} GT</p>
+                        <p>Result: <span class="${resultClass}">${result}</span></p>
+                        ${game.winner === userAddress ? `<p>Payout: ${game.payout} GT</p>` : ''}
+                        <p>Match ID: ${game.matchId}</p>
+                    </div>
+                `;
+            });
+            
+            historyList.innerHTML = html;
+        }
+        
+        // Initialize the app
+        async function init() {
+            // Event listeners
+            connectWalletBtn.addEventListener('click', connectWallet);
+            purchaseBtn.addEventListener('click', purchaseGT);
+            joinMatchmakingBtn.addEventListener('click', joinMatchmaking);
+            cancelMatchmakingBtn.addEventListener('click', cancelMatchmaking);
+            stakeBtn.addEventListener('click', stakeForMatch);
+            submitResultBtn.addEventListener('click', submitMatchResult);
+            
+            // Tab navigation
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    // Update active tab
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    
+                    // Show corresponding content
+                    const tabId = tab.getAttribute('data-tab');
+                    tabContents.forEach(content => {
+                        content.classList.add('hidden');
+                    });
+                    document.getElementById(`${tabId}-content`).classList.remove('hidden');
+                });
+            });
+            
+            // Auto-connect if ethereum is available
+            if (window.ethereum) {
+                await initializeProvider();
+                
+                // Check if already connected
+                const accounts = await provider.listAccounts();
+                if (accounts.length > 0) {
+                    await connectWallet();
+                }
+            }
+            
+            logEvent('Application initialized');
+        }
+        
+        // Initialize the app when the document is loaded
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof ethers !== 'undefined') {
+                init();
+            } else {
+                logEvent('Error: ethers.js library not loaded. Please refresh the page.', true);
+            }
+        });
+    </script>
+</body>
+</html>

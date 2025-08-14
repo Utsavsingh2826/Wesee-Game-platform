@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameToken Platform</title>
+    <!-- Include ethers.js from jsDelivr CDN which is more reliable -->
+    <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js" type="text/javascript"></script>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        input, button {
+            width: 100%;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+        }
+        
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        #wallet-info {
+            background-color: #eee;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        
+        #event-log {
+            height: 200px;
+            overflow-y: auto;
+            background-color: #f0f0f0;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        
+        .success {
+            color: green;
+        }
+        
+        .error {
+            color: red;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>GameToken Platform</h1>
+        
+        <div id="wallet-info">
+            <p>Wallet Status: <span id="wallet-status">Not connected</span></p>
+            <p>Address: <span id="wallet-address">-</span></p>
+            <p>GT Balance: <span id="gt-balance">-</span></p>
+            <button id="connect-wallet">Connect Wallet</button>
+            <button id="add-hardhat-network" style="margin-top: 10px;">Add Hardhat Network to MetaMask</button>
+        </div>
+        
+        <div class="section">
+            <h2>Buy GT with USDT</h2>
+            <div class="form-group">
+                <label for="purchase-amount">USDT Amount:</label>
+                <input type="number" id="purchase-amount" placeholder="Enter USDT amount" step="0.000001" min="0">
+            </div>
+            <button id="purchase-btn">Purchase</button>
+        </div>
+        
+        <div class="section">
+            <h2>Create/Stake Match</h2>
+            <div class="form-group">
+                <label for="player1-address">Player 1 Address:</label>
+                <input type="text" id="player1-address" placeholder="Enter player 1 address">
+            </div>
+            <div class="form-group">
+                <label for="player2-address">Player 2 Address:</label>
+                <input type="text" id="player2-address" placeholder="Enter player 2 address">
+            </div>
+            <div class="form-group">
+                <label for="stake-amount">Stake Amount (GT):</label>
+                <input type="number" id="stake-amount" placeholder="Enter stake amount" step="0.000000000000000001" min="0">
+            </div>
+            <button id="create-match-btn">Create Match</button>
+            
+            <div class="form-group" style="margin-top: 20px;">
+                <label for="match-id">Match ID (for staking):</label>
+                <input type="text" id="match-id" placeholder="Enter match ID">
+            </div>
+            <button id="stake-btn">Stake</button>
+        </div>
+        
+        <div class="section">
+            <h2>Submit Match Result</h2>
+            <div class="form-group">
+                <label for="result-match-id">Match ID:</label>
+                <input type="text" id="result-match-id" placeholder="Enter match ID">
+            </div>
+            <div class="form-group">
+                <label for="winner-address">Winner Address:</label>
+                <input type="text" id="winner-address" placeholder="Enter winner address">
+            </div>
+            <button id="submit-result-btn">Submit Result</button>
+        </div>
+        
+        <div class="section">
+            <h2>Event Log</h2>
+            <div id="event-log"></div>
+        </div>
+    </div>
+    
+    <script>
+        // Constants
+        const API_URL = 'http://localhost:3000';
+        // Modify these values to match your network
+        const CHAIN_ID = '0x1'; // Ethereum Mainnet, you can change this to match your network
+        const NETWORK_NAME = 'Ethereum Mainnet'; // For display purposes
+        
+        // Contract addresses and ABIs - should be updated after deployment
+        let CONTRACT_ADDRESSES = {
+            USDT: null,
+            GAME_TOKEN: null,
+            TOKEN_STORE: null,
+            PLAY_GAME: null
+        };
+        
+        // Global variables
+        let provider;
+        let signer;
+        let userAddress;
+        let gameTokenContract;
+        let usdtContract;
+        let tokenStoreContract;
+        let playGameContract;
+        
+        // DOM elements
+        const walletStatus = document.getElementById('wallet-status');
+        const walletAddress = document.getElementById('wallet-address');
+        const gtBalance = document.getElementById('gt-balance');
+        const connectWalletBtn = document.getElementById('connect-wallet');
+        const addHardhatNetworkBtn = document.getElementById('add-hardhat-network');
+        const purchaseAmountInput = document.getElementById('purchase-amount');
+        const purchaseBtn = document.getElementById('purchase-btn');
+        const player1AddressInput = document.getElementById('player1-address');
+        const player2AddressInput = document.getElementById('player2-address');
+        const stakeAmountInput = document.getElementById('stake-amount');
+        const createMatchBtn = document.getElementById('create-match-btn');
+        const matchIdInput = document.getElementById('match-id');
+        const stakeBtn = document.getElementById('stake-btn');
+        const resultMatchIdInput = document.getElementById('result-match-id');
+        const winnerAddressInput = document.getElementById('winner-address');
+        const submitResultBtn = document.getElementById('submit-result-btn');
+        const eventLog = document.getElementById('event-log');
+        
+        // Helper function to log events
+        function logEvent(message, isError = false) {
+            const timestamp = new Date().toLocaleTimeString();
+            const msgClass = isError ? 'error' : 'success';
+            eventLog.innerHTML += `<div class="${msgClass}">[${timestamp}] ${message}</div>`;
+            eventLog.scrollTop = eventLog.scrollHeight;
+        }
+        
+        // Helper function to format addresses
+        function formatAddress(address) {
+            return address ? `${address.substring(0, 6)}...${address.substring(38)}` : '-';
+        }
+        
+        // Helper function to add Hardhat network to MetaMask
+        async function addHardhatNetworkToMetaMask() {
+            try {
+                await window.ethereum.request({
+                    method: 'wallet_addEthereumChain',
+                    params: [{
+                        chainId: '0x539', // 1337 in hex
+                        chainName: 'Hardhat Local',
+                        nativeCurrency: {
+                            name: 'Ethereum',
+                            symbol: 'ETH',
+                            decimals: 18
+                        },
+                        rpcUrls: ['http://127.0.0.1:8545'],
+                        blockExplorerUrls: []
+                    }]
+                });
+                logEvent('Hardhat network added to MetaMask successfully');
+                return true;
+            } catch (error) {
+                logEvent(`Failed to add Hardhat network: ${error.message}`, true);
+                return false;
+            }
+        }
+        
+        // Initialize provider and contracts
+        async function initializeProvider() {
+            if (window.ethereum) {
+                try {
+                    provider = new ethers.providers.Web3Provider(window.ethereum);
+                    return true;
+                } catch (error) {
+                    logEvent(`Error initializing provider: ${error.message}`, true);
+                    return false;
+                }
+            } else {
+                logEvent('Please install MetaMask to use this application', true);
+                return false;
+            }
+        }
+        
+        // Connect to wallet
+        async function connectWallet() {
+            if (!await initializeProvider()) return;
+            
+            try {
+                // Request account access
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                userAddress = accounts[0];
+                
+                // Check if we're on the correct network
+                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+                
+                // Get network name for better user experience
+                let networkName = NETWORK_NAME;
+                if (chainId !== CHAIN_ID) {
+                    // For development purposes, we'll allow any network but show a warning
+                    logEvent(`Warning: You're on network with Chain ID: ${chainId}. The recommended network is ${NETWORK_NAME} (Chain ID: ${CHAIN_ID})`, true);
+                    logEvent("However, for testing, we'll allow this connection to proceed.", true);
+                } else {
+                    logEvent(`Connected to ${networkName}`);
+                }
+                
+                // Get signer
+                signer = provider.getSigner();
+                
+                // Update UI
+                walletStatus.textContent = 'Connected';
+                walletAddress.textContent = formatAddress(userAddress);
+                
+                // Fetch contract addresses from a deployed-contracts.json file
+                try {
+                    const response = await fetch('./deployed-contracts.json');
+                    CONTRACT_ADDRESSES = await response.json();
+                    
+                    // Initialize contracts
+                    initializeContracts();
+                    
+                    // Update GT balance
+                    await updateGTBalance();
+                    
+                    logEvent('Wallet connected successfully');
+                } catch (error) {
+                    logEvent('Could not load contract addresses. Make sure to deploy contracts first.', true);
+                }
+                
+                // Listen for account changes
+                window.ethereum.on('accountsChanged', handleAccountsChanged);
+                
+                // Listen for network changes
+                window.ethereum.on('chainChanged', () => {
+                    window.location.reload();
+                });
+            } catch (error) {
+                logEvent(`Failed to connect wallet: ${error.message}`, true);
+            }
+        }
+        
+        // Handle account changes
+        function handleAccountsChanged(accounts) {
+            if (accounts.length === 0) {
+                // User disconnected their wallet
+                walletStatus.textContent = 'Not connected';
+                walletAddress.textContent = '-';
+                gtBalance.textContent = '-';
+                userAddress = null;
+                logEvent('Wallet disconnected');
+            } else if (accounts[0] !== userAddress) {
+                // User switched accounts
+                userAddress = accounts[0];
+                walletAddress.textContent = formatAddress(userAddress);
+                updateGTBalance();
+                logEvent('Account changed');
+            }
+        }
+        
+        // Initialize contracts
+        function initializeContracts() {
+            // ABIs will be loaded from the artifacts directory in a production app
+            // For this demo, we'll use placeholder ABIs
+            const gameTokenABI = [
+                "function balanceOf(address owner) view returns (uint256)",
+                "function approve(address spender, uint256 amount) returns (bool)"
+            ];
+            
+            const usdtABI = [
+                "function balanceOf(address owner) view returns (uint256)",
+                "function approve(address spender, uint256 amount) returns (bool)",
+                "function decimals() view returns (uint8)"
+            ];
+            
+            const tokenStoreABI = [
+                "function buy(uint256 usdtAmount) external",
+                "event Purchase(address indexed buyer, uint256 usdtAmount, uint256 gtOut)"
+            ];
+            
+            const playGameABI = [
+                "function createMatch(bytes32 matchId, address p1, address p2, uint256 stake) external",
+                "function stake(bytes32 matchId) external",
+                "function commitResult(bytes32 matchId, address winner) external",
+                "function matches(bytes32) view returns (address, address, uint256, uint8, uint256, bool, bool)",
+                "event MatchCreated(bytes32 indexed matchId, address player1, address player2, uint256 stake)",
+                "event Staked(bytes32 indexed matchId, address player, uint256 amount)",
+                "event Settled(bytes32 indexed matchId, address winner, uint256 payout)"
+            ];
+            
+            try {
+                // Initialize contracts with error handling for each
+                if (CONTRACT_ADDRESSES.GAME_TOKEN) {
+                    try {
+                        gameTokenContract = new ethers.Contract(CONTRACT_ADDRESSES.GAME_TOKEN, gameTokenABI, signer);
+                        logEvent("GameToken contract initialized");
+                    } catch (err) {
+                        logEvent(`GameToken contract initialization failed: ${err.message}`, true);
+                    }
+                }
+                
+                if (CONTRACT_ADDRESSES.USDT) {
+                    try {
+                        usdtContract = new ethers.Contract(CONTRACT_ADDRESSES.USDT, usdtABI, signer);
+                        logEvent("USDT contract initialized");
+                    } catch (err) {
+                        logEvent(`USDT contract initialization failed: ${err.message}`, true);
+                    }
+                }
+                
+                if (CONTRACT_ADDRESSES.TOKEN_STORE) {
+                    try {
+                        tokenStoreContract = new ethers.Contract(CONTRACT_ADDRESSES.TOKEN_STORE, tokenStoreABI, signer);
+                        logEvent("TokenStore contract initialized");
+                    } catch (err) {
+                        logEvent(`TokenStore contract initialization failed: ${err.message}`, true);
+                    }
+                }
+                
+                if (CONTRACT_ADDRESSES.PLAY_GAME) {
+                    try {
+                        playGameContract = new ethers.Contract(CONTRACT_ADDRESSES.PLAY_GAME, playGameABI, signer);
+                        logEvent("PlayGame contract initialized");
+                    } catch (err) {
+                        logEvent(`PlayGame contract initialization failed: ${err.message}`, true);
+                    }
+                }
+            } catch (error) {
+                logEvent(`Error in contract initialization: ${error.message}`, true);
+            }
+        }
+        
+        // Update GT balance
+        async function updateGTBalance() {
+            if (!gameTokenContract || !userAddress) return;
+            
+            try {
+                // Check if we're using placeholder addresses
+                if (CONTRACT_ADDRESSES.GAME_TOKEN.startsWith('0x00000000')) {
+                    gtBalance.textContent = "Demo mode - no real balance";
+                    return;
+                }
+                
+                const balance = await gameTokenContract.balanceOf(userAddress);
+                gtBalance.textContent = ethers.utils.formatEther(balance);
+            } catch (error) {
+                logEvent(`Note: Balance check failed - using demo mode`, true);
+                gtBalance.textContent = "Demo mode - balance unavailable";
+            }
+        }
+        
+        // Purchase GT with USDT
+        async function purchaseGT() {
+            if (!tokenStoreContract || !usdtContract) {
+                logEvent('Contracts not initialized', true);
+                return;
+            }
+            
+            const amount = purchaseAmountInput.value;
+            if (!amount || isNaN(amount) || parseFloat(amount) <= 0) {
+                logEvent('Please enter a valid amount', true);
+                return;
+            }
+            
+            try {
+                // Check if we're in demo mode with placeholder addresses
+                if (CONTRACT_ADDRESSES.TOKEN_STORE.startsWith('0x00000000') || 
+                    CONTRACT_ADDRESSES.USDT.startsWith('0x00000000')) {
+                    logEvent('Demo mode: Simulating purchase transaction...', true);
+                    setTimeout(() => {
+                        logEvent('Demo mode: Purchase successful! (No actual transaction occurred)');
+                        logEvent(`Demo mode: Simulated buying ${parseFloat(amount) * 1000} GT with ${amount} USDT`);
+                        gtBalance.textContent = "Demo balance updated";
+                    }, 2000);
+                    return;
+                }
+                
+                // Convert amount to USDT units (6 decimals)
+                const usdtAmount = ethers.utils.parseUnits(amount, 6);
+                
+                // Approve USDT transfer
+                logEvent('Approving USDT transfer...');
+                const approveTx = await usdtContract.approve(CONTRACT_ADDRESSES.TOKEN_STORE, usdtAmount);
+                await approveTx.wait();
+                logEvent('USDT transfer approved');
+                
+                // Send purchase request to API
+                logEvent('Sending purchase request...');
+                const response = await fetch(`${API_URL}/purchase?amount=${amount}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    logEvent(`Purchase successful! Transaction: ${data.transaction}`);
+                    logEvent(`Bought ${data.event.gtOut} GT with ${data.event.usdtAmount} USDT`);
+                    
+                    // Update GT balance
+                    await updateGTBalance();
+                } else {
+                    logEvent(`Purchase failed: ${data.error}`, true);
+                }
+            } catch (error) {
+                logEvent(`Error purchasing GT: ${error.message}`, true);
+            }
+        }
+        
+        // Create a match
+        async function createMatch() {
+            if (!playGameContract) {
+                logEvent('Contracts not initialized', true);
+                return;
+            }
+            
+            const player1 = player1AddressInput.value;
+            const player2 = player2AddressInput.value;
+            const stake = stakeAmountInput.value;
+            
+            if (!ethers.utils.isAddress(player1)) {
+                logEvent('Please enter a valid address for Player 1', true);
+                return;
+            }
+            
+            if (!ethers.utils.isAddress(player2)) {
+                logEvent('Please enter a valid address for Player 2', true);
+                return;
+            }
+            
+            if (!stake || isNaN(stake) || parseFloat(stake) <= 0) {
+                logEvent('Please enter a valid stake amount', true);
+                return;
+            }
+            
+            try {
+                // Check if we're in demo mode with placeholder addresses
+                if (CONTRACT_ADDRESSES.PLAY_GAME.startsWith('0x00000000')) {
+                    logEvent('Demo mode: Simulating match creation...', true);
+                    setTimeout(() => {
+                        const demoMatchId = '0x' + Math.random().toString(16).substring(2, 10) + Date.now().toString(16);
+                        logEvent(`Demo mode: Match created successfully! Match ID: ${demoMatchId}`);
+                        logEvent(`Demo mode: No actual transaction occurred`);
+                        matchIdInput.value = demoMatchId;
+                    }, 2000);
+                    return;
+                }
+                
+                // Send match creation request to API
+                logEvent('Creating match...');
+                const response = await fetch(`${API_URL}/match/start`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        player1,
+                        player2,
+                        stake
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    logEvent(`Match created successfully! Match ID: ${data.matchId}`);
+                    logEvent(`Transaction: ${data.transaction}`);
+                    matchIdInput.value = data.matchId;
+                } else {
+                    logEvent(`Match creation failed: ${data.error}`, true);
+                }
+            } catch (error) {
+                logEvent(`Error creating match: ${error.message}`, true);
+            }
+        }
+        
+        // Stake for a match
+        async function stakeForMatch() {
+            if (!playGameContract || !gameTokenContract) {
+                logEvent('Contracts not initialized', true);
+                return;
+            }
+            
+            const matchId = matchIdInput.value;
+            if (!matchId) {
+                logEvent('Please enter a match ID', true);
+                return;
+            }
+            
+            try {
+                // Check if we're in demo mode with placeholder addresses
+                if (CONTRACT_ADDRESSES.PLAY_GAME.startsWith('0x00000000') || 
+                    CONTRACT_ADDRESSES.GAME_TOKEN.startsWith('0x00000000')) {
+                    logEvent('Demo mode: Simulating staking...', true);
+                    setTimeout(() => {
+                        logEvent(`Demo mode: Staked successfully for match ${matchId}`);
+                        logEvent(`Demo mode: No actual transaction occurred`);
+                        gtBalance.textContent = "Demo balance updated";
+                    }, 2000);
+                    return;
+                }
+                
+                // Get match details to find stake amount
+                const match = await playGameContract.matches(matchId);
+                const stakeAmount = match[2]; // The stake amount is the third element in the struct
+                
+                // Approve GT transfer
+                logEvent('Approving GT transfer...');
+                const approveTx = await gameTokenContract.approve(CONTRACT_ADDRESSES.PLAY_GAME, stakeAmount);
+                await approveTx.wait();
+                logEvent('GT transfer approved');
+                
+                // Stake for the match
+                logEvent('Staking for match...');
+                const stakeTx = await playGameContract.stake(matchId);
+                await stakeTx.wait();
+                
+                logEvent(`Staked successfully for match ${matchId}`);
+                
+                // Update GT balance
+                await updateGTBalance();
+            } catch (error) {
+                logEvent(`Error staking for match: ${error.message}`, true);
+            }
+        }
+        
+        // Submit match result
+        async function submitResult() {
+            if (!playGameContract) {
+                logEvent('Contracts not initialized', true);
+                return;
+            }
+            
+            const matchId = resultMatchIdInput.value;
+            const winner = winnerAddressInput.value;
+            
+            if (!matchId) {
+                logEvent('Please enter a match ID', true);
+                return;
+            }
+            
+            if (!ethers.utils.isAddress(winner)) {
+                logEvent('Please enter a valid winner address', true);
+                return;
+            }
+            
+            try {
+                // Check if we're in demo mode with placeholder addresses
+                if (CONTRACT_ADDRESSES.PLAY_GAME.startsWith('0x00000000')) {
+                    logEvent('Demo mode: Simulating result submission...', true);
+                    setTimeout(() => {
+                        logEvent(`Demo mode: Result submitted successfully! Winner: ${winner}`);
+                        logEvent(`Demo mode: No actual transaction occurred`);
+                        
+                        // Update GT balance if current user is the winner
+                        if (winner.toLowerCase() === userAddress.toLowerCase()) {
+                            gtBalance.textContent = "Demo balance updated (winner bonus)";
+                        }
+                    }, 2000);
+                    return;
+                }
+                
+                // Send result submission request to API
+                logEvent('Submitting match result...');
+                const response = await fetch(`${API_URL}/match/result`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        matchId,
+                        winner
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    logEvent(`Result submitted successfully! Winner: ${data.winner}`);
+                    logEvent(`Transaction: ${data.transaction}`);
+                    
+                    // Update GT balance if current user is the winner
+                    if (winner.toLowerCase() === userAddress.toLowerCase()) {
+                        await updateGTBalance();
+                    }
+                } else {
+                    logEvent(`Result submission failed: ${data.error}`, true);
+                }
+            } catch (error) {
+                logEvent(`Error submitting result: ${error.message}`, true);
+            }
+        }
+        
+        // Initialize the app
+        async function init() {
+            // Event listeners
+            connectWalletBtn.addEventListener('click', connectWallet);
+            addHardhatNetworkBtn.addEventListener('click', addHardhatNetworkToMetaMask);
+            purchaseBtn.addEventListener('click', purchaseGT);
+            createMatchBtn.addEventListener('click', createMatch);
+            stakeBtn.addEventListener('click', stakeForMatch);
+            submitResultBtn.addEventListener('click', submitResult);
+            
+            // Auto-connect if ethereum is available
+            if (window.ethereum) {
+                await initializeProvider();
+                
+                // Check if already connected
+                const accounts = await provider.listAccounts();
+                if (accounts.length > 0) {
+                    userAddress = accounts[0];
+                    signer = provider.getSigner();
+                    walletStatus.textContent = 'Connected';
+                    walletAddress.textContent = formatAddress(userAddress);
+                    
+                    // Try to load contract addresses
+                    try {
+                        const response = await fetch('./deployed-contracts.json');
+                        CONTRACT_ADDRESSES = await response.json();
+                        
+                        // Initialize contracts
+                        initializeContracts();
+                        
+                        // Update GT balance
+                        await updateGTBalance();
+                    } catch (error) {
+                        logEvent('Could not load contract addresses. Deploy contracts and update deployed-contracts.json first.', true);
+                    }
+                }
+            }
+            
+            logEvent('Application initialized');
+        }
+        
+        // Initialize the app when the document is loaded
+        document.addEventListener('DOMContentLoaded', function() {
+            if (typeof ethers !== 'undefined') {
+                init();
+            } else {
+                logEvent('Error: ethers.js library not loaded. Please refresh the page.', true);
+            }
+        });
+    </script>
+</body>
+</html>

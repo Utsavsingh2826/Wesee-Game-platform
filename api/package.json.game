@@ -1,0 +1,21 @@
+{
+  "name": "blockchain-game-api",
+  "version": "1.0.0",
+  "description": "Game server with blockchain integration for token staking and payouts",
+  "main": "game_integration.js",
+  "scripts": {
+    "start": "node game_integration.js",
+    "dev": "nodemon game_integration.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.0.3",
+    "ethers": "^5.7.2",
+    "express": "^4.18.2",
+    "node-fetch": "^2.6.7",
+    "socket.io": "^4.6.1"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.20"
+  }
+}
